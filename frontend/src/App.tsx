@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api/client'
-import { ChatPanel } from './components/ChatPanel'
-import { Header } from './components/Header'
+import { HomeComposer } from './components/HomeComposer'
 import { NoteViewer } from './components/NoteViewer'
 import { SettingsModal } from './components/SettingsModal'
-import { SubmitPanel } from './components/SubmitPanel'
+import { Sidebar } from './components/Sidebar'
 import { useTheme } from './hooks/useTheme'
 import type { AppSettings, StyleOption, TaskDetail, TaskSummary, VideoQuality } from './types'
+
+const SIDEBAR_STORAGE_KEY = 'vs-sidebar-collapsed'
 
 export default function App() {
   const { theme, toggleTheme } = useTheme()
@@ -16,9 +17,28 @@ export default function App() {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [selectedTask, setSelectedTask] = useState<TaskDetail | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [chatOpen, setChatOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<'llm' | 'asr' | 'cookies' | 'cache'>('llm')
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+
+  const handleToggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
 
   const loadBootstrap = useCallback(async () => {
     const [styleList, settingData, taskList] = await Promise.all([
@@ -154,7 +174,6 @@ export default function App() {
       try {
         const latestList = await api.listTasks()
         setTasks(latestList)
-        // If selected task finished while SSE wasn't connected, sync its detail
         if (selectedTaskId) {
           const match = latestList.find((t) => t.id === selectedTaskId)
           if (match && ['completed', 'failed'].includes(match.status)) {
@@ -196,13 +215,11 @@ export default function App() {
     setTasks(remaining)
     if (selectedTaskId === taskId) {
       setSelectedTaskId(null)
-      setChatOpen(false)
     }
   }
 
   const handleGoHome = () => {
     setSelectedTaskId(null)
-    setChatOpen(false)
   }
 
   const handleOpenSettings = (tab: 'llm' | 'asr' | 'cookies' | 'cache' = 'llm') => {
@@ -211,39 +228,40 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-white text-zinc-900 dark:bg-[#141416] dark:text-zinc-100">
-      <Header
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onOpenSettings={handleOpenSettings}
-        onGoHome={handleGoHome}
+    <div className="flex h-screen overflow-hidden bg-[#FAF9F5] text-[#1F1E1C] dark:bg-[#212121] dark:text-[#ECEBE4]">
+      <Sidebar
+        tasks={tasks}
+        selectedTaskId={selectedTaskId}
         settings={settings}
+        theme={theme}
+        collapsed={sidebarCollapsed}
+        mobileOpen={mobileSidebarOpen}
+        onToggleCollapse={handleToggleSidebarCollapse}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+        onToggleTheme={toggleTheme}
+        onNewSummary={handleGoHome}
+        onSelectTask={(id) => setSelectedTaskId(id)}
+        onDeleteTask={handleDeleteTask}
+        onOpenSettings={handleOpenSettings}
       />
 
-      <div className="flex flex-col lg:flex-row">
-        <SubmitPanel
-          styles={styles}
-          tasks={tasks}
-          selectedTaskId={selectedTaskId}
-          defaultQuality={settings?.default_video_quality || '480p'}
-          submitting={submitting}
-          onSubmit={handleCreateTask}
-          onSelectTask={(id) => setSelectedTaskId(id)}
-          onDeleteTask={handleDeleteTask}
-        />
-
+      {selectedTask ? (
         <NoteViewer
           task={selectedTask}
-          settings={settings}
-          chatOpen={chatOpen}
-          onToggleChat={() => setChatOpen((v) => !v)}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           onOpenSettings={handleOpenSettings}
         />
-
-        {chatOpen && selectedTask && selectedTask.status === 'completed' && (
-          <ChatPanel taskId={selectedTask.id} onClose={() => setChatOpen(false)} />
-        )}
-      </div>
+      ) : (
+        <HomeComposer
+          styles={styles}
+          settings={settings}
+          defaultQuality={settings?.default_video_quality || '480p'}
+          submitting={submitting}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          onOpenSettings={handleOpenSettings}
+          onSubmit={handleCreateTask}
+        />
+      )}
 
       <SettingsModal
         open={settingsOpen}

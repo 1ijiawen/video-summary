@@ -14,14 +14,23 @@
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(161, 161, 170, 0.35) transparent;
+    scrollbar-color: rgba(138, 134, 124, 0.32) transparent;
   }
 }
 
-/* Notion/Linear-style clean prose overrides */
+.font-display {
+  font-family: "Georgia", "Songti SC", "Noto Serif SC", "STSong", "PingFang SC", serif;
+}
+
+/* Warm Claude-inspired prose overrides */
 .note-prose {
-  font-size: 0.95rem;
-  line-height: 1.78;
+  font-size: 0.96rem;
+  line-height: 1.8;
+  color: #262522;
+}
+
+.dark .note-prose {
+  color: #E8E6DF;
 }
 
 .note-prose p,
@@ -41,13 +50,19 @@
   overflow-wrap: normal;
 }
 
-/* Crisp Notion-like table layout */
+/* Crisp warm table layout */
 .note-prose .table-wrap {
-  margin: 1.1rem 0;
+  margin: 1.15rem 0;
   width: 100%;
   overflow-x: auto;
-  border-radius: 0.5rem;
-  border: 1px solid rgba(161, 161, 170, 0.28);
+  border-radius: 0.625rem;
+  border: 1px solid rgba(168, 162, 152, 0.32);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.dark .note-prose .table-wrap {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .note-prose table {
@@ -60,8 +75,13 @@
 }
 
 .note-prose thead {
-  background: rgba(161, 161, 170, 0.08);
-  border-bottom: 1px solid rgba(161, 161, 170, 0.28);
+  background: rgba(168, 162, 152, 0.1);
+  border-bottom: 1px solid rgba(168, 162, 152, 0.28);
+}
+
+.dark .note-prose thead {
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom-color: rgba(255, 255, 255, 0.1);
 }
 
 .note-prose th {
@@ -70,7 +90,11 @@
   font-weight: 600;
   white-space: nowrap;
   word-break: keep-all;
-  border-right: 1px solid rgba(161, 161, 170, 0.18);
+  border-right: 1px solid rgba(168, 162, 152, 0.2);
+}
+
+.dark .note-prose th {
+  border-right-color: rgba(255, 255, 255, 0.08);
 }
 
 .note-prose th:last-child,
@@ -79,7 +103,11 @@
 }
 
 .note-prose tbody tr {
-  border-bottom: 1px solid rgba(161, 161, 170, 0.2);
+  border-bottom: 1px solid rgba(168, 162, 152, 0.2);
+}
+
+.dark .note-prose tbody tr {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
 .note-prose tbody tr:last-child {
@@ -91,7 +119,11 @@
   vertical-align: top;
   word-break: normal;
   overflow-wrap: break-word;
-  border-right: 1px solid rgba(161, 161, 170, 0.16);
+  border-right: 1px solid rgba(168, 162, 152, 0.16);
+}
+
+.dark .note-prose td {
+  border-right-color: rgba(255, 255, 255, 0.07);
 }
 
 .note-prose td:first-child {
@@ -135,16 +167,20 @@
 }
 
 .note-prose h2 {
-  margin-top: 1.6em;
+  margin-top: 1.65em;
   margin-bottom: 0.65em;
   padding-bottom: 0.35em;
-  border-bottom: 1px solid rgba(161, 161, 170, 0.22);
+  border-bottom: 1px solid rgba(168, 162, 152, 0.26);
+}
+
+.dark .note-prose h2 {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
 }
 
 .note-prose img {
-  border-radius: 0.625rem;
-  border: 1px solid rgba(161, 161, 170, 0.25);
-  margin: 0.85rem 0;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(168, 162, 152, 0.28);
+  margin: 0.9rem 0;
   max-height: 440px;
   object-fit: contain;
 }
@@ -152,8 +188,12 @@
 .note-prose blockquote {
   font-style: normal;
   border-left-width: 3px;
-  border-left-color: rgba(113, 113, 122, 0.4);
-  background: rgba(161, 161, 170, 0.06);
-  padding: 0.45rem 0.9rem;
-  border-radius: 0 0.375rem 0.375rem 0;
+  border-left-color: rgba(217, 119, 87, 0.55);
+  background: rgba(217, 119, 87, 0.06);
+  padding: 0.5rem 0.95rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.dark .note-prose blockquote {
+  background: rgba(217, 119, 87, 0.09);
 }

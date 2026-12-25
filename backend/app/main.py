@@ -26,7 +26,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     ensure_data_dirs()
     app = FastAPI(
-        title="VideoSummary API",
+        title="Video Summary API",
         version="1.0.0",
         lifespan=lifespan,
     )

@@ -1,4 +1,4 @@
-﻿# VideoSummary Windows 一键启动脚本
+﻿# Video Summary Windows 一键启动脚本
 chcp 65001 | Out-Null
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $env:PYTHONUTF8 = "1"
@@ -22,7 +22,7 @@ if (-not (Test-Path (Join-Path $FrontendDir "node_modules"))) {
     Pop-Location
 }
 
-Write-Host "[3/3] 启动 VideoSummary 服务..." -ForegroundColor Green
+Write-Host "[3/3] 启动 Video Summary 服务..." -ForegroundColor Green
 Write-Host "  后端 API : http://127.0.0.1:8483" -ForegroundColor Gray
 Write-Host "  前端界面 : http://localhost:5173  (或 http://127.0.0.1:5173)" -ForegroundColor Cyan
 Write-Host "  按 Ctrl+C 可停止全部服务。" -ForegroundColor DarkGray

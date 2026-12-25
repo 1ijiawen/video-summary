@@ -277,6 +277,15 @@ export function SettingsModal({
     return () => window.clearTimeout(timer)
   }, [open, tab, asrApiKey, asrProvider, asrBaseUrl, proxyUrl, runFetchAsrModels])
 
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   if (!open || !settings) return null
 
   const llmPresets = settings.presets.llm_providers
@@ -405,23 +414,23 @@ export function SettingsModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-800 dark:bg-[#18181B]"
+        className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E6E4DD] bg-[#FAF9F5] shadow-xl dark:border-[#363634] dark:bg-[#242423]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-200/80 px-5 py-3.5 dark:border-zinc-800">
-          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">系统设置</h2>
+        <div className="flex items-center justify-between border-b border-[#E6E4DD] px-5 py-3.5 dark:border-[#363634]">
+          <h2 className="text-sm font-semibold text-[#1F1E1C] dark:text-[#ECEBE4]">系统设置</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="rounded-lg p-1 text-[#8A877F] transition-colors hover:bg-[#ECEAE3] hover:text-[#1F1E1C] dark:hover:bg-[#323230] dark:hover:text-[#ECEBE4]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 border-b border-zinc-200/80 px-5 pt-2 text-xs dark:border-zinc-800">
+        <div className="flex gap-1 border-b border-[#E6E4DD] bg-[#F4F3EE]/60 px-5 pt-2 text-xs dark:border-[#363634] dark:bg-[#1E1E1D]/60">
           {[
             { id: 'llm', label: '大语言模型', icon: Cpu },
             { id: 'asr', label: '语音转写 (ASR)', icon: Mic },
@@ -437,8 +446,8 @@ export function SettingsModal({
                 onClick={() => setTab(item.id as typeof tab)}
                 className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 font-medium transition-colors ${
                   active
-                    ? 'border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-zinc-100'
-                    : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+                    ? 'border-[#D97757] text-[#1F1E1C] dark:border-[#D97757] dark:text-[#ECEBE4]'
+                    : 'border-transparent text-[#6E6C66] hover:text-[#1F1E1C] dark:text-[#9E9C94] dark:hover:text-[#ECEBE4]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -453,7 +462,7 @@ export function SettingsModal({
           {tab === 'llm' && (
             <>
               <div className="space-y-1.5">
-                <label className="font-medium text-zinc-700 dark:text-zinc-300">模型供应商</label>
+                <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">模型供应商</label>
                 <div className="grid grid-cols-2 gap-2">
                   {Object.entries(llmPresets).map(([key, preset]) => {
                     const active = llmProvider === key
@@ -463,10 +472,10 @@ export function SettingsModal({
                         key={key}
                         type="button"
                         onClick={() => handleSelectLlmProvider(key)}
-                        className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left transition-colors ${
                           active
-                            ? 'border-zinc-900 bg-zinc-50 text-zinc-900 dark:border-zinc-200 dark:bg-zinc-800 dark:text-zinc-100'
-                            : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-900'
+                            ? 'border-[#D97757] bg-[#D97757]/[0.07] text-[#1F1E1C] dark:border-[#D97757] dark:bg-[#D97757]/[0.12] dark:text-[#ECEBE4]'
+                            : 'border-[#E6E4DD] bg-white text-[#6E6C66] hover:bg-[#F4F3EE] dark:border-[#363634] dark:bg-[#2A2A29] dark:text-[#A5A39B] dark:hover:bg-[#323230]'
                         }`}
                       >
                         <span className="font-medium">{preset.name}</span>
@@ -481,9 +490,9 @@ export function SettingsModal({
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="font-medium text-zinc-700 dark:text-zinc-300">API Key</label>
+                  <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">API Key</label>
                   {savedProviderState?.has_api_key && !clearLlmKey && (
-                    <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                    <div className="flex items-center gap-2 text-[11px] text-[#8A877F]">
                       <span>已保存：{savedProviderState.api_key_masked}</span>
                       <button
                         type="button"
@@ -507,30 +516,30 @@ export function SettingsModal({
                       ? '留空保持已保存的 API Key，或输入新 Key 覆盖'
                       : '输入 API Key...'
                   }
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-[#141416]"
+                  className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 text-xs text-[#1F1E1C] placeholder:text-[#9C9990] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4] dark:placeholder:text-[#78766F]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="font-medium text-zinc-700 dark:text-zinc-300">Base URL</label>
+                <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">Base URL</label>
                 <input
                   type="text"
                   value={llmBaseUrl}
                   onChange={(e) => setLlmBaseUrl(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-xs focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-[#141416]"
+                  className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 font-mono text-xs text-[#1F1E1C] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4]"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                  <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">
                     模型名称 {llmProvider === 'volcengine' && ' / 火山方舟推理接入点 ID'}
                   </label>
                   <button
                     type="button"
                     disabled={fetchingModels}
                     onClick={handleFetchModels}
-                    className="inline-flex items-center gap-1 rounded border border-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E6E4DD] bg-white px-2.5 py-1 text-[11px] font-medium text-[#57554F] transition-colors hover:bg-[#F4F3EE] hover:text-[#1F1E1C] disabled:opacity-50 dark:border-[#3A3A38] dark:bg-[#2A2A29] dark:text-[#C4C2BA] dark:hover:bg-[#343432]"
                   >
                     {fetchingModels ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -549,7 +558,7 @@ export function SettingsModal({
                       ? '填写 Model ID 或接入点 ID（如 ep-2026xxxx-xxxx）'
                       : '输入模型名称'
                   }
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-xs focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-[#141416]"
+                  className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 font-mono text-xs text-[#1F1E1C] placeholder:text-[#9C9990] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4] dark:placeholder:text-[#78766F]"
                 />
                 {fetchModelsMsg && (
                   <p
@@ -563,14 +572,14 @@ export function SettingsModal({
                   </p>
                 )}
                 {fetchedModels.length > 0 ? (
-                  <div className="space-y-2 rounded-lg border border-zinc-200/80 bg-zinc-50/60 p-2 dark:border-zinc-800 dark:bg-zinc-900/40">
+                  <div className="space-y-2 rounded-xl border border-[#E6E4DD] bg-[#F4F3EE]/70 p-2.5 dark:border-[#363634] dark:bg-[#1E1E1D]/70">
                     {fetchedModels.length > 8 && (
                       <input
                         type="text"
                         value={modelFilter}
                         onChange={(e) => setModelFilter(e.target.value)}
                         placeholder={`筛选 ${fetchedModels.length} 个模型（如 doubao / flash / turbo）...`}
-                        className="w-full rounded border border-zinc-200 bg-white px-2.5 py-1 text-[11px] focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-[#141416]"
+                        className="w-full rounded-lg border border-[#E6E4DD] bg-white px-2.5 py-1 text-[11px] text-[#1F1E1C] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#242423] dark:text-[#ECEBE4]"
                       />
                     )}
                     <div className="max-h-36 overflow-y-auto">
@@ -589,10 +598,10 @@ export function SettingsModal({
                                 key={m}
                                 type="button"
                                 onClick={() => setLlmModel(m)}
-                                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[11px] transition-colors ${
                                   selected
-                                    ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                                    : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#141416] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                                    ? 'border-[#D97757] bg-[#D97757] text-white'
+                                    : 'border-[#E6E4DD] bg-white text-[#57554F] hover:bg-[#ECEAE3] dark:border-[#3A3A38] dark:bg-[#2A2A29] dark:text-[#C4C2BA] dark:hover:bg-[#343432]'
                                 }`}
                               >
                                 <span>{m}</span>
@@ -600,8 +609,8 @@ export function SettingsModal({
                                   <span
                                     className={`rounded px-1 text-[10px] font-sans ${
                                       selected
-                                        ? 'bg-white/20 text-white dark:bg-zinc-900/20 dark:text-zinc-900'
-                                        : 'bg-zinc-200/80 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-[#ECEAE3] text-[#57554F] dark:bg-[#3A3A38] dark:text-[#D4D2C8]'
                                     }`}
                                   >
                                     推荐
@@ -614,11 +623,11 @@ export function SettingsModal({
                     </div>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-[11px] text-[#8A877F]">
                     输入 API Key 后将自动拉取可用对话模型并选用推荐型号，也可直接手动填写模型 ID 或接入点 ID。
                   </p>
                 )}
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-[#8A877F]">
                   支持深度思考模型，会自动隐藏 AI 的思考过程，只输出干净的笔记正文。
                 </p>
               </div>
@@ -628,14 +637,14 @@ export function SettingsModal({
                   type="button"
                   disabled={testingLlm}
                   onClick={handleTestLLM}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E6E4DD] bg-white px-3 py-1.5 text-xs font-medium text-[#3D3B37] transition-colors hover:bg-[#F4F3EE] disabled:opacity-50 dark:border-[#3A3A38] dark:bg-[#2A2A29] dark:text-[#D4D2C8] dark:hover:bg-[#343432]"
                 >
                   {testingLlm && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>测试连通性</span>
                 </button>
                 {testResult && (
                   <div
-                    className={`rounded-lg border px-3 py-2 text-xs leading-relaxed break-words [overflow-wrap:anywhere] ${
+                    className={`rounded-xl border px-3 py-2 text-xs leading-relaxed break-words [overflow-wrap:anywhere] ${
                       testResult.ok
                         ? 'border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300'
                         : 'border-red-200 bg-red-50/70 text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300'
@@ -650,16 +659,16 @@ export function SettingsModal({
 
           {tab === 'asr' && (
             <>
-              <p className="rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 py-2 leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
+              <p className="rounded-xl border border-[#E6E4DD] bg-[#F4F3EE]/80 px-3.5 py-2.5 leading-relaxed text-[#57554F] dark:border-[#363634] dark:bg-[#1E1E1D] dark:text-[#A5A39B]">
                 B站视频会优先抓取官方/AI 字幕（无需消耗转写额度）；当 B站视频无字幕或解析抖音视频时，将调用下方云端语音转写引擎。
               </p>
 
               <div className="space-y-1.5">
-                <label className="font-medium text-zinc-700 dark:text-zinc-300">云端转写服务</label>
+                <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">云端转写服务</label>
                 <select
                   value={asrProvider}
                   onChange={(e) => handleSelectAsrProvider(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-[#141416]"
+                  className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 text-xs text-[#1F1E1C] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4]"
                 >
                   {Object.entries(asrPresets).map(([key, preset]) => (
                     <option key={key} value={key}>
@@ -670,7 +679,7 @@ export function SettingsModal({
               </div>
 
               {asrProvider === 'bcut' && (
-                <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 p-3.5 dark:border-amber-900/50 dark:bg-amber-950/20">
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-3.5 dark:border-amber-900/50 dark:bg-amber-950/20">
                   <div className="flex items-start gap-2.5">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                     <div className="space-y-1">
@@ -689,11 +698,11 @@ export function SettingsModal({
                 <>
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                      <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">
                         ASR API Key
                       </label>
                       {settings.has_asr_api_key && !clearAsrKey && (
-                        <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                        <div className="flex items-center gap-2 text-[11px] text-[#8A877F]">
                           <span>已保存：{settings.asr_api_key_masked}</span>
                           <button
                             type="button"
@@ -717,23 +726,23 @@ export function SettingsModal({
                           ? '留空保持已保存的 ASR Key'
                           : '输入 ASR API Key（输入后自动拉取可用转写模型）'
                       }
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-[#141416]"
+                      className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 text-xs text-[#1F1E1C] placeholder:text-[#9C9990] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4] dark:placeholder:text-[#78766F]"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="font-medium text-zinc-700 dark:text-zinc-300">Base URL</label>
+                    <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">Base URL</label>
                     <input
                       type="text"
                       value={asrBaseUrl}
                       onChange={(e) => setAsrBaseUrl(e.target.value)}
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-xs dark:border-zinc-700 dark:bg-[#141416]"
+                      className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 font-mono text-xs text-[#1F1E1C] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4]"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="font-medium text-zinc-700 dark:text-zinc-300">转写模型</label>
+                      <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">转写模型</label>
                       <button
                         type="button"
                         disabled={fetchingAsrModels}
@@ -746,7 +755,7 @@ export function SettingsModal({
                             autoSelectIfEmpty: true,
                           })
                         }
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E6E4DD] bg-white px-2.5 py-1 text-[11px] font-medium text-[#57554F] transition-colors hover:bg-[#F4F3EE] hover:text-[#1F1E1C] disabled:opacity-50 dark:border-[#3A3A38] dark:bg-[#2A2A29] dark:text-[#C4C2BA] dark:hover:bg-[#343432]"
                       >
                         {fetchingAsrModels ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -761,7 +770,7 @@ export function SettingsModal({
                       value={asrModel}
                       onChange={(e) => setAsrModel(e.target.value)}
                       placeholder="输入 API Key 自动拉取，或手动填写转写模型 ID"
-                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-xs dark:border-zinc-700 dark:bg-[#141416]"
+                      className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 font-mono text-xs text-[#1F1E1C] placeholder:text-[#9C9990] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4] dark:placeholder:text-[#78766F]"
                     />
                     {fetchAsrMsg && (
                       <p
@@ -775,7 +784,7 @@ export function SettingsModal({
                       </p>
                     )}
                     {fetchedAsrModels.length > 0 ? (
-                      <div className="max-h-28 overflow-y-auto rounded-lg border border-zinc-200/80 bg-zinc-50/60 p-2 dark:border-zinc-800 dark:bg-zinc-900/40">
+                      <div className="max-h-28 overflow-y-auto rounded-xl border border-[#E6E4DD] bg-[#F4F3EE]/70 p-2.5 dark:border-[#363634] dark:bg-[#1E1E1D]/70">
                         <div className="flex flex-wrap gap-1.5">
                           {fetchedAsrModels.map((m) => {
                             const selected = asrModel.trim() === m
@@ -785,10 +794,10 @@ export function SettingsModal({
                                 key={m}
                                 type="button"
                                 onClick={() => setAsrModel(m)}
-                                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[11px] transition-colors ${
                                   selected
-                                    ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                                    : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#141416] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                                    ? 'border-[#D97757] bg-[#D97757] text-white'
+                                    : 'border-[#E6E4DD] bg-white text-[#57554F] hover:bg-[#ECEAE3] dark:border-[#3A3A38] dark:bg-[#2A2A29] dark:text-[#C4C2BA] dark:hover:bg-[#343432]'
                                 }`}
                               >
                                 <span>{m}</span>
@@ -796,8 +805,8 @@ export function SettingsModal({
                                   <span
                                     className={`rounded px-1 text-[10px] font-sans ${
                                       selected
-                                        ? 'bg-white/20 text-white dark:bg-zinc-900/20 dark:text-zinc-900'
-                                        : 'bg-zinc-200/80 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-[#ECEAE3] text-[#57554F] dark:bg-[#3A3A38] dark:text-[#D4D2C8]'
                                     }`}
                                   >
                                     推荐
@@ -809,7 +818,7 @@ export function SettingsModal({
                         </div>
                       </div>
                     ) : (
-                      <p className="text-[11px] text-zinc-400">
+                      <p className="text-[11px] text-[#8A877F]">
                         不预设固定模型名，输入 API Key 后将自动拉取当前可用转写模型，也可点击右上角按钮刷新或手动填写。
                       </p>
                     )}
@@ -817,10 +826,10 @@ export function SettingsModal({
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                      <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">
                         45 秒音频切片并发数
                       </label>
-                      <span className="font-mono text-zinc-500">{asrConcurrency} 并发</span>
+                      <span className="font-mono text-[#6E6C66] dark:text-[#9E9C94]">{asrConcurrency} 并发</span>
                     </div>
                     <input
                       type="range"
@@ -828,9 +837,9 @@ export function SettingsModal({
                       max={5}
                       value={asrConcurrency}
                       onChange={(e) => setAsrConcurrency(Number(e.target.value))}
-                      className="w-full accent-zinc-900 dark:accent-zinc-200"
+                      className="w-full accent-[#D97757]"
                     />
-                    <p className="text-[11px] text-zinc-400">
+                    <p className="text-[11px] text-[#8A877F]">
                       针对纯文本返回型云端 ASR，系统会自动结合静音检测或 1 秒重叠切分约 45 秒片段并限流并发转写（建议 3~5），以保留可用时间轴。
                     </p>
                   </div>
@@ -843,11 +852,11 @@ export function SettingsModal({
             <>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                  <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">
                     Bilibili Cookie（可选，推荐配置以获取 AI 字幕）
                   </label>
                   {settings.has_bilibili_cookie && !clearBiliCookie && (
-                    <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                    <div className="flex items-center gap-2 text-[11px] text-[#8A877F]">
                       <span>已配置</span>
                       <button
                         type="button"
@@ -871,17 +880,17 @@ export function SettingsModal({
                       ? '留空保持已保存的 B站 Cookie，或粘贴新 Cookie 覆盖'
                       : '在浏览器登录 bilibili.com -> F12 Network -> 复制请求头中的 Cookie 字符串'
                   }
-                  className="w-full resize-none rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-[11px] dark:border-zinc-700 dark:bg-[#141416]"
+                  className="w-full resize-none rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 font-mono text-[11px] text-[#1F1E1C] placeholder:text-[#9C9990] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4] dark:placeholder:text-[#78766F]"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                  <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">
                     抖音 Cookie（遇到风控/需登录提示时配置）
                   </label>
                   {settings.has_douyin_cookie && !clearDouyinCookie && (
-                    <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                    <div className="flex items-center gap-2 text-[11px] text-[#8A877F]">
                       <span>已配置</span>
                       <button
                         type="button"
@@ -905,22 +914,22 @@ export function SettingsModal({
                       ? '留空保持已保存的抖音 Cookie，或粘贴新 Cookie 覆盖'
                       : '在浏览器登录 douyin.com -> F12 Network -> 复制请求头中的 Cookie 字符串'
                   }
-                  className="w-full resize-none rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-[11px] dark:border-zinc-700 dark:bg-[#141416]"
+                  className="w-full resize-none rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 font-mono text-[11px] text-[#1F1E1C] placeholder:text-[#9C9990] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4] dark:placeholder:text-[#78766F]"
                 />
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-[#8A877F]">
                   所有 Cookie 与 API Key 仅保存在本机 SQLite 数据库中，后端仅监听 127.0.0.1 且日志自动脱敏。
                 </p>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                  <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">
                     默认下载视频画质（用于关键帧截图）
                   </label>
                   <select
                     value={defaultQuality}
                     onChange={(e) => setDefaultQuality(e.target.value as VideoQuality)}
-                    className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-[#141416]"
+                    className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 text-xs text-[#1F1E1C] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4]"
                   >
                     <option value="480p">省流 480p（默认，下载最快）</option>
                     <option value="720p">清晰 720p（推荐 PPT/教程视频）</option>
@@ -929,7 +938,7 @@ export function SettingsModal({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                  <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">
                     单篇最多关键帧截图数
                   </label>
                   <input
@@ -938,13 +947,13 @@ export function SettingsModal({
                     max={15}
                     value={maxScreenshots}
                     onChange={(e) => setMaxScreenshots(Math.max(1, Math.min(15, Number(e.target.value))))}
-                    className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-[#141416]"
+                    className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 text-xs text-[#1F1E1C] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4]"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="font-medium text-zinc-700 dark:text-zinc-300">
+                <label className="font-medium text-[#3D3B37] dark:text-[#D4D2C8]">
                   全局代理地址（可选，需要代理访问接口时填写）
                 </label>
                 <input
@@ -952,7 +961,7 @@ export function SettingsModal({
                   value={proxyUrl}
                   onChange={(e) => setProxyUrl(e.target.value)}
                   placeholder="例如：http://127.0.0.1:7890"
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-xs dark:border-zinc-700 dark:bg-[#141416]"
+                  className="w-full rounded-xl border border-[#E6E4DD] bg-white px-3 py-2 font-mono text-xs text-[#1F1E1C] placeholder:text-[#9C9990] focus:border-[#D97757] focus:outline-none dark:border-[#3A3A38] dark:bg-[#1E1E1D] dark:text-[#ECEBE4] dark:placeholder:text-[#78766F]"
                 />
               </div>
             </>
@@ -960,26 +969,26 @@ export function SettingsModal({
 
           {tab === 'cache' && (
             <div className="space-y-4">
-              <p className="leading-relaxed text-zinc-500 dark:text-zinc-400">
+              <p className="leading-relaxed text-[#6E6C66] dark:text-[#9E9C94]">
                 每个视频任务在提取完音频与关键帧后会自动删除原始下载视频。你可以在这里查看并手动清理残留临时文件或历史截图缓存。
               </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-zinc-200/80 p-3.5 dark:border-zinc-800">
-                  <p className="text-[11px] text-zinc-400">临时音视频缓存 (tmp/)</p>
-                  <p className="mt-1 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                <div className="rounded-xl border border-[#E6E4DD] bg-white p-3.5 dark:border-[#363634] dark:bg-[#2A2A29]">
+                  <p className="text-[11px] text-[#8A877F]">临时音视频缓存 (tmp/)</p>
+                  <p className="mt-1 text-base font-semibold text-[#1F1E1C] dark:text-[#ECEBE4]">
                     {formatBytes(cacheStats?.tmp.bytes || 0)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                  <p className="mt-0.5 text-[11px] text-[#8A877F]">
                     共 {cacheStats?.tmp.files || 0} 个文件
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-200/80 p-3.5 dark:border-zinc-800">
-                  <p className="text-[11px] text-zinc-400">关键帧截图 (screenshots/)</p>
-                  <p className="mt-1 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                <div className="rounded-xl border border-[#E6E4DD] bg-white p-3.5 dark:border-[#363634] dark:bg-[#2A2A29]">
+                  <p className="text-[11px] text-[#8A877F]">关键帧截图 (screenshots/)</p>
+                  <p className="mt-1 text-base font-semibold text-[#1F1E1C] dark:text-[#ECEBE4]">
                     {formatBytes(cacheStats?.screenshots.bytes || 0)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                  <p className="mt-0.5 text-[11px] text-[#8A877F]">
                     共 {cacheStats?.screenshots.files || 0} 张图片
                   </p>
                 </div>
@@ -990,7 +999,7 @@ export function SettingsModal({
                   type="button"
                   disabled={clearingCache}
                   onClick={() => handleClearCache('tmp')}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E4DD] bg-white px-3 py-1.5 text-xs font-medium text-[#3D3B37] transition-colors hover:bg-[#F4F3EE] disabled:opacity-50 dark:border-[#3A3A38] dark:bg-[#2A2A29] dark:text-[#D4D2C8] dark:hover:bg-[#343432]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>一键清理临时缓存</span>
@@ -999,7 +1008,7 @@ export function SettingsModal({
                   type="button"
                   disabled={clearingCache}
                   onClick={() => handleClearCache('all')}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:bg-[#2A2A29] dark:text-red-400 dark:hover:bg-red-950/30"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>清空临时缓存及全部截图</span>
@@ -1010,7 +1019,7 @@ export function SettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-zinc-200/80 px-5 py-3 dark:border-zinc-800">
+        <div className="flex items-center justify-between border-t border-[#E6E4DD] bg-[#F4F3EE]/60 px-5 py-3 dark:border-[#363634] dark:bg-[#1E1E1D]/60">
           <div className="text-xs text-emerald-600 dark:text-emerald-400">
             {saveMessage && (
               <span className="inline-flex items-center gap-1">
@@ -1023,7 +1032,7 @@ export function SettingsModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md px-3 py-1.5 text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="rounded-lg px-3 py-1.5 text-xs text-[#6E6C66] transition-colors hover:bg-[#ECEAE3] hover:text-[#1F1E1C] dark:text-[#A5A39B] dark:hover:bg-[#323230] dark:hover:text-[#ECEBE4]"
             >
               关闭
             </button>
@@ -1032,7 +1041,7 @@ export function SettingsModal({
                 type="button"
                 disabled={saving}
                 onClick={handleSave}
-                className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97757] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#C66545] disabled:opacity-50"
               >
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>保存设置</span>

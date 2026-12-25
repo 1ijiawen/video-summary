@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   AlertCircle,
+  ArrowUp,
   ChevronDown,
   Code2,
   Download,
@@ -10,26 +11,62 @@ import {
   FileArchive,
   FileText,
   Image as ImageIcon,
-  KeyRound,
   Loader2,
+  Menu,
   MessageSquare,
   ScrollText,
-  Settings,
   Sparkles,
   Timer,
+  Trash2,
   X,
 } from 'lucide-react'
 import { api } from '../api/client'
-import type { AppSettings, TaskDetail } from '../types'
+import type { ChatMessage, TaskDetail } from '../types'
 import { remarkCjkStrong } from '../utils/remarkCjkStrong'
 import { TranscriptView } from './TranscriptView'
 
 interface NoteViewerProps {
-  task: TaskDetail | null
-  settings: AppSettings | null
-  chatOpen: boolean
-  onToggleChat: () => void
+  task: TaskDetail
+  onOpenMobileSidebar: () => void
   onOpenSettings: (tab?: 'llm' | 'asr' | 'cookies' | 'cache') => void
+}
+
+const STARTER_PROMPTS = [
+  '用三句话提炼这个视频最核心的结论',
+  '视频中提到了哪些关键步骤或实操方法？',
+  '有哪些值得特别注意的避坑点或争议观点？',
+]
+
+const STYLE_LABELS: Record<string, string> = {
+  auto: '智能自动匹配',
+  concise: '核心精简摘要',
+  detailed: '结构化详细笔记',
+  outline: '分章节时间轴大纲',
+  study: '学习 / 教程复盘笔记',
+  social: '口语化 / 干货提炼',
+  custom: '自定义 Prompt',
+}
+
+const STREAM_SHOT_RE =
+  /^[ \t]*(?:[-*]\s+)?(?:\*{1,2}|`)?\s*Screenshot\s*[-–—:]?\s*[\[【]\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[\]】]\s*(?:\*{1,2}|`)?[ \t]*$/gim
+
+const CHAT_MD_COMPONENTS = {
+  a: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="break-all text-[#B8593B] underline decoration-[#D97757]/50 underline-offset-2 hover:decoration-[#D97757] dark:text-[#EE9A7D]"
+      {...props}
+    >
+      {children}
+    </a>
+  ),
+  pre: ({ children, ...props }: React.HTMLAttributes<HTMLPreElement>) => (
+    <pre className="max-w-full overflow-x-auto rounded-lg p-3" {...props}>
+      {children}
+    </pre>
+  ),
 }
 
 function formatDuration(sec: number): string {
@@ -51,9 +88,6 @@ function formatElapsed(sec: number): string {
   return `${m}m ${rem}s`
 }
 
-const STREAM_SHOT_RE =
-  /^[ \t]*(?:[-*]\s+)?(?:\*{1,2}|`)?\s*Screenshot\s*[-–—:]?\s*[\[【]\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[\]】]\s*(?:\*{1,2}|`)?[ \t]*$/gim
-
 function formatStreamingMarkdown(raw: string): string {
   if (!raw) return ''
   return raw.replace(
@@ -62,22 +96,10 @@ function formatStreamingMarkdown(raw: string): string {
   )
 }
 
-const STYLE_LABELS: Record<string, string> = {
-  auto: '智能自动匹配',
-  concise: '核心精简摘要',
-  detailed: '结构化详细笔记',
-  outline: '分章节时间轴大纲',
-  study: '学习 / 教程复盘笔记',
-  social: '口语化 / 干货提炼',
-  custom: '自定义 Prompt',
-}
-
 function transcriptSourceLabel(src: string): string {
   if (!src) return ''
   if (src === 'subtitle') return '平台官方/AI字幕'
   if (src === 'asr_siliconflow') return '硅基流动 ASR'
-  if (src === 'asr_groq') return 'Groq Whisper'
-  if (src === 'asr_openai') return 'OpenAI Whisper'
   if (src === 'asr_bcut') return '必剪实验性 ASR'
   return src.replace(/^asr_/, '云端 ASR · ')
 }
@@ -99,9 +121,7 @@ function errorTitleByCode(code: string): string {
 
 export function NoteViewer({
   task,
-  settings,
-  chatOpen,
-  onToggleChat,
+  onOpenMobileSidebar,
   onOpenSettings,
 }: NoteViewerProps) {
   const [activeTab, setActiveTab] = useState<'preview' | 'source' | 'transcript'>('preview')
@@ -109,19 +129,53 @@ export function NoteViewer({
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const [timingOpen, setTimingOpen] = useState(false)
   const [liveElapsedSec, setLiveElapsedSec] = useState<number | null>(null)
-  const exportMenuRef = useRef<HTMLDivElement | null>(null)
 
+  // Inline Claude-style bottom follow-up Q&A state
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [chatInput, setChatInput] = useState('')
+  const [streamingChat, setStreamingChat] = useState(false)
+  const [streamingReply, setStreamingReply] = useState('')
+  const [chatError, setChatError] = useState('')
+
+  const exportMenuRef = useRef<HTMLDivElement | null>(null)
+  const chatAbortRef = useRef<AbortController | null>(null)
+  const chatBottomRef = useRef<HTMLDivElement | null>(null)
+
+  // Reset per-task view state when switching tasks
   useEffect(() => {
     setActiveTab('preview')
     setExportMenuOpen(false)
     setTimingOpen(false)
-  }, [task?.id])
+    setChatInput('')
+    setChatError('')
+    setStreamingReply('')
+    setStreamingChat(false)
+    chatAbortRef.current?.abort()
+  }, [task.id])
 
-  const taskIsRunning = Boolean(task && !['completed', 'failed'].includes(task.status))
-  const taskStartedAt = task?.timing?.started_at || task?.created_at
+  // Load persisted Q&A messages for completed task
+  useEffect(() => {
+    if (task.status !== 'completed') {
+      setMessages([])
+      return
+    }
+    let cancelled = false
+    api
+      .getChatHistory(task.id)
+      .then((list) => {
+        if (!cancelled) setMessages(list)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [task.id, task.status])
+
+  const isRunning = !['completed', 'failed'].includes(task.status)
+  const taskStartedAt = task.timing?.started_at || task.created_at
 
   useEffect(() => {
-    if (!taskIsRunning || !taskStartedAt) {
+    if (!isRunning || !taskStartedAt) {
       setLiveElapsedSec(null)
       return
     }
@@ -136,7 +190,7 @@ export function NoteViewer({
     tick()
     const timer = window.setInterval(tick, 1000)
     return () => window.clearInterval(timer)
-  }, [taskIsRunning, taskStartedAt])
+  }, [isRunning, taskStartedAt])
 
   useEffect(() => {
     if (!exportMenuOpen && !lightboxSrc) return
@@ -164,199 +218,191 @@ export function NoteViewer({
     }
   }, [exportMenuOpen, lightboxSrc])
 
-  // Empty state
-  if (!task) {
-    return (
-      <main className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-        <div className="max-w-md space-y-5">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <div className="space-y-2">
-            <h1 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-              把长视频变成清晰可检索的笔记
-            </h1>
-            <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-              在左侧粘贴 B站（含分 P）或抖音视频链接（支持直接粘贴分享口令），自动完成字幕提取或云端语音转写、关键帧截图、结构化总结与 Markdown 导出。
-            </p>
-          </div>
+  const sendChatMessage = async (text: string) => {
+    const question = text.trim()
+    if (!question || streamingChat || task.status !== 'completed') return
 
-          {!settings?.has_llm_api_key && (
-            <div className="rounded-lg border border-amber-200/80 bg-amber-50/70 p-3.5 text-left dark:border-amber-900/50 dark:bg-amber-950/25">
-              <div className="flex items-start gap-2.5">
-                <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <div className="space-y-1.5 text-xs">
-                  <p className="font-medium text-amber-900 dark:text-amber-200">
-                    首次使用请先配置模型 API Key
-                  </p>
-                  <p className="text-amber-700/90 dark:text-amber-300/80">
-                    已预置 DeepSeek 与豆包火山方舟接口，配置后即可生成总结并进行 AI 追问。
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onOpenSettings('llm')}
-                    className="mt-1 inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
-                  >
-                    <Settings className="h-3 w-3" />
-                    <span>打开设置</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+    if (activeTab !== 'preview') {
+      setActiveTab('preview')
+    }
 
-          <div className="grid grid-cols-3 gap-2 pt-2 text-left text-[11px] text-zinc-500 dark:text-zinc-400">
-            <div className="rounded-lg border border-zinc-200/70 p-2.5 dark:border-zinc-800">
-              <p className="font-medium text-zinc-800 dark:text-zinc-200">1. 粘贴链接</p>
-              <p className="mt-1">支持 B站 / 抖音短链与分享口令</p>
-            </div>
-            <div className="rounded-lg border border-zinc-200/70 p-2.5 dark:border-zinc-800">
-              <p className="font-medium text-zinc-800 dark:text-zinc-200">2. 智能总结</p>
-              <p className="mt-1">时间轴跳转 + 关键帧截图 + 追问</p>
-            </div>
-            <div className="rounded-lg border border-zinc-200/70 p-2.5 dark:border-zinc-800">
-              <p className="font-medium text-zinc-800 dark:text-zinc-200">3. 一键导出</p>
-              <p className="mt-1">标准 MD / 单文件内嵌图 / ZIP 包</p>
-            </div>
-          </div>
-        </div>
-      </main>
-    )
+    setChatError('')
+    setChatInput('')
+    setMessages((prev) => [...prev, { role: 'user', content: question }])
+    setStreamingChat(true)
+    setStreamingReply('')
+
+    window.setTimeout(() => {
+      chatBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    }, 40)
+
+    const controller = new AbortController()
+    chatAbortRef.current = controller
+
+    try {
+      await api.streamChat(
+        task.id,
+        question,
+        {
+          onDelta: (chunk) => {
+            setStreamingReply((prev) => prev + chunk)
+          },
+          onDone: (savedMsg) => {
+            setMessages((prev) => [...prev, savedMsg])
+            setStreamingReply('')
+            setStreamingChat(false)
+          },
+          onError: (errMsg) => {
+            setChatError(errMsg)
+            setStreamingReply('')
+            setStreamingChat(false)
+          },
+        },
+        controller.signal
+      )
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') {
+        setChatError(err instanceof Error ? err.message : '追问失败')
+      }
+      setStreamingChat(false)
+    }
   }
 
-  const isRunning = !['completed', 'failed'].includes(task.status)
+  const handleClearChat = async () => {
+    await api.clearChatHistory(task.id)
+    setMessages([])
+    setChatError('')
+  }
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-white lg:h-[calc(100vh-3.25rem)] dark:bg-[#141416]">
-      {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200/80 px-5 py-2.5 dark:border-zinc-800/80">
-        {/* View Tabs */}
-        <div className="flex items-center gap-1 rounded-lg bg-zinc-100/80 p-0.5 text-xs dark:bg-zinc-900">
+    <main className="relative flex h-screen min-w-0 flex-1 flex-col bg-[#FAF9F5] dark:bg-[#212121]">
+      {/* Minimal Top Action Bar */}
+      <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-[#EAE7DF] bg-[#FAF9F5]/90 px-4 backdrop-blur-sm sm:px-6 dark:border-[#2E2E2C] dark:bg-[#212121]/90">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveTab('preview')}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
-              activeTab === 'preview'
-                ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
-                : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-            }`}
+            onClick={onOpenMobileSidebar}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#6F6D66] hover:bg-[#ECEAE3] lg:hidden dark:text-[#9F9D95] dark:hover:bg-[#2C2C2A]"
+            aria-label="打开侧栏"
           >
-            <FileText className="h-3.5 w-3.5" />
-            <span>笔记预览</span>
+            <Menu className="h-4 w-4" />
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('source')}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
-              activeTab === 'source'
-                ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
-                : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-            }`}
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            <span>Markdown</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('transcript')}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
-              activeTab === 'transcript'
-                ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
-                : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-            }`}
-          >
-            <ScrollText className="h-3.5 w-3.5" />
-            <span>原文 ({task.transcript?.length || 0})</span>
-          </button>
-        </div>
 
-        {/* Right Actions */}
-        {task.status === 'completed' && (
-          <div className="flex items-center gap-1.5">
-            {/* Export Dropdown */}
-            <div ref={exportMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setExportMenuOpen((v) => !v)}
-                className="flex items-center gap-1 rounded-md border border-zinc-200/80 px-2.5 py-1.5 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>导出</span>
-                <ChevronDown className="h-3 w-3 opacity-60" />
-              </button>
-
-              {exportMenuOpen && (
-                <div
-                  className="absolute right-0 z-20 mt-1.5 w-56 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-[#1C1C20]"
-                  onClick={() => setExportMenuOpen(false)}
-                >
-                  <a
-                    href={api.getExportUrl(task.id, 'md')}
-                    className="flex items-center gap-2 rounded-md px-2.5 py-2 text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                  >
-                    <FileText className="h-3.5 w-3.5 text-zinc-400" />
-                    <div>
-                      <p className="font-medium">标准 Markdown (.md)</p>
-                      <p className="text-[11px] text-zinc-400">轻量纯文本格式</p>
-                    </div>
-                  </a>
-                  <a
-                    href={api.getExportUrl(task.id, 'md_embed')}
-                    className="flex items-center gap-2 rounded-md px-2.5 py-2 text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                  >
-                    <ImageIcon className="h-3.5 w-3.5 text-zinc-400" />
-                    <div>
-                      <p className="font-medium">单文件内嵌图 (.md)</p>
-                      <p className="text-[11px] text-zinc-400">截图以 Base64 内嵌，发人即看</p>
-                    </div>
-                  </a>
-                  <a
-                    href={api.getExportUrl(task.id, 'zip')}
-                    className="flex items-center gap-2 rounded-md px-2.5 py-2 text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                  >
-                    <FileArchive className="h-3.5 w-3.5 text-zinc-400" />
-                    <div>
-                      <p className="font-medium">笔记与图片包 (.zip)</p>
-                      <p className="text-[11px] text-zinc-400">适配 Obsidian / Typora</p>
-                    </div>
-                  </a>
-                </div>
-              )}
-            </div>
-
-            {/* AI Q&A Toggle */}
+          {/* View Tabs */}
+          <div className="flex items-center gap-0.5 rounded-lg bg-[#EFECE5] p-0.5 text-xs dark:bg-[#2A2A29]">
             <button
               type="button"
-              onClick={onToggleChat}
-              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                chatOpen
-                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                  : 'border border-zinc-200/80 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-800'
+              onClick={() => setActiveTab('preview')}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                activeTab === 'preview'
+                  ? 'bg-white text-[#1F1E1C] shadow-2xs dark:bg-[#383836] dark:text-[#ECEBE4]'
+                  : 'text-[#6F6D66] hover:text-[#1F1E1C] dark:text-[#9F9D95] dark:hover:text-[#ECEBE4]'
               }`}
             >
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span>AI 追问</span>
+              <FileText className="h-3.5 w-3.5" />
+              <span>笔记</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('source')}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                activeTab === 'source'
+                  ? 'bg-white text-[#1F1E1C] shadow-2xs dark:bg-[#383836] dark:text-[#ECEBE4]'
+                  : 'text-[#6F6D66] hover:text-[#1F1E1C] dark:text-[#9F9D95] dark:hover:text-[#ECEBE4]'
+              }`}
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              <span>Markdown</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('transcript')}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                activeTab === 'transcript'
+                  ? 'bg-white text-[#1F1E1C] shadow-2xs dark:bg-[#383836] dark:text-[#ECEBE4]'
+                  : 'text-[#6F6D66] hover:text-[#1F1E1C] dark:text-[#9F9D95] dark:hover:text-[#ECEBE4]'
+              }`}
+            >
+              <ScrollText className="h-3.5 w-3.5" />
+              <span>原文 ({task.transcript?.length || 0})</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Right Actions: Export */}
+        {task.status === 'completed' && (
+          <div ref={exportMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setExportMenuOpen((v) => !v)}
+              className="flex items-center gap-1.5 rounded-lg border border-[#E3E1DA] bg-white px-3 py-1.5 text-xs font-medium text-[#474540] transition-colors hover:bg-[#F4F3EE] hover:text-[#1F1E1C] dark:border-[#3A3A38] dark:bg-[#2A2A29] dark:text-[#D5D3CB] dark:hover:bg-[#333331]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>导出</span>
+              <ChevronDown className="h-3 w-3 opacity-60" />
+            </button>
+
+            {exportMenuOpen && (
+              <div
+                className="absolute right-0 z-20 mt-1.5 w-56 rounded-xl border border-[#E3E1DA] bg-white p-1 shadow-lg dark:border-[#3B3B39] dark:bg-[#2A2A29]"
+                onClick={() => setExportMenuOpen(false)}
+              >
+                <a
+                  href={api.getExportUrl(task.id, 'md')}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[#383632] hover:bg-[#F4F3EE] dark:text-[#ECEBE4] dark:hover:bg-[#353533]"
+                >
+                  <FileText className="h-3.5 w-3.5 text-[#8A877F]" />
+                  <div>
+                    <p className="font-medium">标准 Markdown (.md)</p>
+                    <p className="text-[11px] text-[#8A877F]">轻量纯文本格式</p>
+                  </div>
+                </a>
+                <a
+                  href={api.getExportUrl(task.id, 'md_embed')}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[#383632] hover:bg-[#F4F3EE] dark:text-[#ECEBE4] dark:hover:bg-[#353533]"
+                >
+                  <ImageIcon className="h-3.5 w-3.5 text-[#8A877F]" />
+                  <div>
+                    <p className="font-medium">单文件内嵌图 (.md)</p>
+                    <p className="text-[11px] text-[#8A877F]">截图以 Base64 内嵌，发人即看</p>
+                  </div>
+                </a>
+                <a
+                  href={api.getExportUrl(task.id, 'zip')}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[#383632] hover:bg-[#F4F3EE] dark:text-[#ECEBE4] dark:hover:bg-[#353533]"
+                >
+                  <FileArchive className="h-3.5 w-3.5 text-[#8A877F]" />
+                  <div>
+                    <p className="font-medium">笔记与图片包 (.zip)</p>
+                    <p className="text-[11px] text-[#8A877F]">适配 Obsidian / Typora</p>
+                  </div>
+                </a>
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Scrollable Workspace Content */}
-      <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10">
-        <div className="mx-auto max-w-4xl">
+      {/* Scrollable Reading & Inline Follow-Up Canvas */}
+      <div className="flex-1 overflow-y-auto px-5 py-7 sm:px-10">
+        <div
+          className={`mx-auto max-w-3xl ${
+            task.status === 'completed' ? 'pb-12' : 'pb-10'
+          }`}
+        >
           {/* Video Metadata Header */}
-          <div className="mb-6 space-y-2 border-b border-zinc-200/70 pb-5 dark:border-zinc-800/80">
-            <h1 className="text-xl font-semibold leading-snug tracking-tight text-zinc-900 dark:text-zinc-100">
+          <div className="mb-6 space-y-2.5 border-b border-[#E6E4DD] pb-5 dark:border-[#323230]">
+            <h1 className="font-display text-2xl font-medium leading-snug tracking-tight text-[#1F1E1C] dark:text-[#ECEBE4]">
               {task.title || '正在解析视频信息...'}
             </h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#727068] dark:text-[#9F9D95]">
               {task.platform && (
-                <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                <span className="rounded-md bg-[#EFECE5] px-1.5 py-0.5 font-medium text-[#4A4843] dark:bg-[#2F2F2D] dark:text-[#D5D3CB]">
                   {task.platform === 'bilibili' ? '哔哩哔哩' : '抖音'}
                   {task.platform === 'bilibili' && task.page_num > 1 ? ` · P${task.page_num}` : ''}
                 </span>
               )}
-              {task.author && <span>UP/作者：{task.author}</span>}
+              {task.author && <span>作者：{task.author}</span>}
               {task.duration > 0 && <span>时长：{formatDuration(task.duration)}</span>}
               {task.transcript_source && (
                 <span>来源：{transcriptSourceLabel(task.transcript_source)}</span>
@@ -369,7 +415,7 @@ export function NoteViewer({
                 <button
                   type="button"
                   onClick={() => setTimingOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-600 transition-colors hover:bg-zinc-200/80 hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                  className="inline-flex items-center gap-1 rounded-md bg-[#EFECE5] px-1.5 py-0.5 text-[#595750] transition-colors hover:bg-[#E4E0D7] hover:text-[#1F1E1C] dark:bg-[#2F2F2D] dark:text-[#D5D3CB] dark:hover:bg-[#3A3A38]"
                   title="点击查看各阶段耗时明细"
                 >
                   <Timer className="h-3 w-3 opacity-75" />
@@ -388,7 +434,7 @@ export function NoteViewer({
                   href={task.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-zinc-700 underline decoration-zinc-300 underline-offset-3 hover:text-zinc-900 dark:text-zinc-300 dark:decoration-zinc-600 dark:hover:text-white"
+                  className="inline-flex items-center gap-1 text-[#B8593B] underline decoration-[#D97757]/40 underline-offset-3 hover:decoration-[#D97757] dark:text-[#EE9A7D]"
                 >
                   <span>打开原视频</span>
                   <ExternalLink className="h-3 w-3" />
@@ -398,11 +444,11 @@ export function NoteViewer({
 
             {/* Collapsible Per-Stage Timing Breakdown */}
             {timingOpen && task.timing?.stages && task.timing.stages.length > 0 && (
-              <div className="mt-3 rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/50">
-                <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              <div className="mt-3 rounded-xl border border-[#E6E4DD] bg-white/80 p-3.5 dark:border-[#343432] dark:bg-[#282827]">
+                <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-[#7D7A72] dark:text-[#9A9890]">
                   <span>各阶段耗时明细</span>
                   {typeof task.timing.total_sec === 'number' && (
-                    <span className="font-mono text-zinc-700 dark:text-zinc-300">
+                    <span className="font-mono text-[#383632] dark:text-[#ECEBE4]">
                       总计 {formatElapsed(task.timing.total_sec)}
                     </span>
                   )}
@@ -416,19 +462,19 @@ export function NoteViewer({
                     const pct = Math.min(100, Math.round((stage.duration_sec / total) * 100))
                     return (
                       <div key={`${stage.key}-${idx}`} className="flex items-center gap-3 text-xs">
-                        <span className="w-32 shrink-0 truncate text-zinc-600 dark:text-zinc-300">
+                        <span className="w-32 shrink-0 truncate text-[#4A4843] dark:text-[#C5C3BB]">
                           {stage.label}
                         </span>
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200/80 dark:bg-zinc-800">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#ECEAE3] dark:bg-[#383836]">
                           <div
-                            className="h-full rounded-full bg-zinc-700 dark:bg-zinc-300"
+                            className="h-full rounded-full bg-[#D97757]"
                             style={{ width: `${Math.max(2, pct)}%` }}
                           />
                         </div>
-                        <span className="w-16 shrink-0 text-right font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
+                        <span className="w-16 shrink-0 text-right font-mono text-[11px] text-[#4A4843] dark:text-[#C5C3BB]">
                           {formatElapsed(stage.duration_sec)}
                         </span>
-                        <span className="w-9 shrink-0 text-right font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
+                        <span className="w-9 shrink-0 text-right font-mono text-[11px] text-[#8A877F]">
                           {pct}%
                         </span>
                       </div>
@@ -441,44 +487,44 @@ export function NoteViewer({
 
           {/* Running State */}
           {isRunning && (
-            <div className="mb-6 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-6 dark:border-zinc-800 dark:bg-zinc-900/40">
+            <div className="mb-6 rounded-2xl border border-[#E6E4DD] bg-white/85 p-5 shadow-2xs dark:border-[#343432] dark:bg-[#2A2A29]">
               <div className="flex items-center gap-3">
-                <Loader2 className="h-5 w-5 animate-spin text-zinc-700 dark:text-zinc-300" />
+                <Loader2 className="h-5 w-5 animate-spin text-[#D97757]" />
                 <div className="flex-1">
-                  <div className="flex items-center justify-between text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-[#1F1E1C] dark:text-[#ECEBE4]">
                     <span>{task.stage_message || '正在处理视频...'}</span>
-                    <div className="flex items-center gap-2 font-mono text-xs text-zinc-500">
+                    <div className="flex shrink-0 items-center gap-2 font-mono text-xs text-[#7D7A72] dark:text-[#9F9D95]">
                       {liveElapsedSec !== null && (
                         <span>已耗时 {formatElapsed(liveElapsedSec)}</span>
                       )}
                       <span>{task.progress}%</span>
                     </div>
                   </div>
-                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#ECEAE3] dark:bg-[#3A3A38]">
                     <div
-                      className="h-full rounded-full bg-zinc-900 transition-all duration-500 dark:bg-zinc-100"
+                      className="h-full rounded-full bg-[#D97757] transition-all duration-500"
                       style={{ width: `${Math.max(8, task.progress)}%` }}
                     />
                   </div>
                 </div>
               </div>
               {task.timing?.stages && task.timing.stages.length > 0 ? (
-                <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
                   {task.timing.stages.map((st, idx) => (
                     <span
                       key={`${st.key}-${idx}`}
-                      className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 font-mono text-[11px] text-zinc-500 border border-zinc-200/80 dark:border-zinc-700/80 dark:bg-zinc-900 dark:text-zinc-400"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E6E4DD] bg-[#FAF9F5] px-2 py-0.5 font-mono text-[11px] text-[#727068] dark:border-[#3A3A38] dark:bg-[#222221] dark:text-[#A5A39B]"
                     >
                       <span>{st.label}</span>
-                      <span className="text-zinc-700 dark:text-zinc-200">
+                      <span className="text-[#1F1E1C] dark:text-[#ECEBE4]">
                         {formatElapsed(st.duration_sec)}
                       </span>
                     </span>
                   ))}
                 </div>
               ) : (
-                <p className="mt-4 text-xs text-zinc-400 dark:text-zinc-500">
-                  处理流程：解析链接 → 提取字幕/云端转写 → AI 提炼笔记 → 关键帧截图与自动清理原视频
+                <p className="mt-3.5 text-xs text-[#8A877F] dark:text-[#8E8C84]">
+                  处理流程：解析链接 → 提取字幕/云端转写 → AI 流式提炼笔记 → 排版与自动清理缓存
                 </p>
               )}
             </div>
@@ -486,7 +532,7 @@ export function NoteViewer({
 
           {/* Error State */}
           {task.status === 'failed' && (
-            <div className="mb-6 rounded-xl border border-red-200/80 bg-red-50/60 p-5 dark:border-red-900/50 dark:bg-red-950/20">
+            <div className="mb-6 rounded-2xl border border-red-200/80 bg-red-50/70 p-5 dark:border-red-900/50 dark:bg-red-950/20">
               <div className="flex items-start gap-3">
                 <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
                 <div className="space-y-2 text-sm">
@@ -501,7 +547,7 @@ export function NoteViewer({
                       <button
                         type="button"
                         onClick={() => onOpenSettings('cookies')}
-                        className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                        className="rounded-lg bg-[#D97757] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#C86646]"
                       >
                         前往配置平台 Cookie
                       </button>
@@ -509,7 +555,7 @@ export function NoteViewer({
                     <button
                       type="button"
                       onClick={() => onOpenSettings('llm')}
-                      className="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs text-red-700 hover:bg-red-50 dark:border-red-900/60 dark:bg-transparent dark:text-red-300"
+                      className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs text-red-700 hover:bg-red-50 dark:border-red-900/60 dark:bg-transparent dark:text-red-300"
                     >
                       检查模型 / ASR 设置
                     </button>
@@ -519,10 +565,10 @@ export function NoteViewer({
             </div>
           )}
 
-          {/* Completed or Live Streaming Views */}
+          {/* Completed or Live Streaming Note Preview */}
           {(task.status === 'completed' || (isRunning && Boolean(task.markdown?.trim()))) &&
             activeTab === 'preview' && (
-              <article className="note-prose prose prose-zinc max-w-none dark:prose-invert">
+              <article className="note-prose prose prose-stone max-w-none dark:prose-invert">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm, remarkCjkStrong]}
                   components={{
@@ -541,8 +587,8 @@ export function NoteViewer({
                           rel="noopener noreferrer"
                           className={
                             isTs
-                              ? 'ts-pill mx-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded bg-zinc-100 px-1.5 py-0.2 font-mono text-[12px] font-medium text-zinc-700 no-underline transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
-                              : 'text-zinc-900 underline decoration-zinc-300 underline-offset-3 hover:decoration-zinc-600 dark:text-zinc-100 dark:decoration-zinc-600'
+                              ? 'ts-pill mx-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-[#EFECE5] px-1.5 py-0.2 font-mono text-[12px] font-medium text-[#595750] no-underline transition-colors hover:bg-[#D97757]/15 hover:text-[#B8593B] dark:bg-[#31312F] dark:text-[#D5D3CB] dark:hover:bg-[#D97757]/20 dark:hover:text-[#F1A388]'
+                              : 'text-[#B8593B] underline decoration-[#D97757]/40 underline-offset-3 hover:decoration-[#D97757] dark:text-[#EE9A7D]'
                           }
                           {...props}
                         >
@@ -565,8 +611,8 @@ export function NoteViewer({
                   {isRunning ? formatStreamingMarkdown(task.markdown) : task.markdown}
                 </ReactMarkdown>
                 {isRunning && (
-                  <div className="mt-4 inline-flex items-center gap-2 text-xs text-zinc-400 dark:text-zinc-500">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-zinc-500 dark:bg-zinc-400" />
+                  <div className="mt-4 inline-flex items-center gap-2 text-xs text-[#8A877F]">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#D97757]" />
                     <span>
                       {task.status === 'screenshotting'
                         ? '正文已生成，正在截取关键帧并排版...'
@@ -579,7 +625,7 @@ export function NoteViewer({
 
           {(task.status === 'completed' || (isRunning && Boolean(task.markdown?.trim()))) &&
             activeTab === 'source' && (
-              <pre className="overflow-x-auto rounded-lg border border-zinc-200/80 bg-zinc-50 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-zinc-800 dark:border-zinc-800 dark:bg-[#1A1A1E] dark:text-zinc-200">
+              <pre className="overflow-x-auto rounded-xl border border-[#E6E4DD] bg-white/80 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-[#2C2A27] dark:border-[#343432] dark:bg-[#282827] dark:text-[#DBD9D2]">
                 {task.markdown}
               </pre>
             )}
@@ -592,8 +638,141 @@ export function NoteViewer({
               pageNum={task.page_num || 1}
             />
           )}
+
+          {/* Inline Claude-style Follow-up Conversation Section */}
+          {task.status === 'completed' && activeTab === 'preview' && (
+            <section className="mt-10 border-t border-[#E6E4DD] pt-7 dark:border-[#323230]">
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#6F6D66] dark:text-[#9F9D95]">
+                  <MessageSquare className="h-3.5 w-3.5 text-[#D97757]" />
+                  <span>围绕此视频继续追问</span>
+                </div>
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearChat}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[#8A877F] transition-colors hover:bg-[#ECEAE3] hover:text-[#474540] dark:hover:bg-[#2F2F2D] dark:hover:text-[#ECEBE4]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>清空对话</span>
+                  </button>
+                )}
+              </div>
+
+              {messages.length === 0 && !streamingChat ? (
+                <div className="flex flex-wrap gap-2">
+                  {STARTER_PROMPTS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => sendChatMessage(q)}
+                      className="rounded-xl border border-[#E3E1DA] bg-white/85 px-3 py-1.5 text-left text-xs text-[#4A4843] transition-colors hover:border-[#D97757]/50 hover:bg-white dark:border-[#383836] dark:bg-[#2A2A29] dark:text-[#C9C7BF] dark:hover:border-[#D97757]/50"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {messages.map((msg, idx) =>
+                    msg.role === 'user' ? (
+                      <div key={msg.id ?? idx} className="flex justify-end">
+                        <div className="max-w-[85%] rounded-2xl bg-[#EFECE5] px-4 py-2.5 text-sm leading-relaxed text-[#1F1E1C] break-words [overflow-wrap:anywhere] dark:bg-[#323230] dark:text-[#ECEBE4]">
+                          <p className="whitespace-pre-wrap">{msg.content}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={msg.id ?? idx} className="flex items-start gap-3">
+                        <div className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#D97757]/15 text-[#D97757]">
+                          <Sparkles className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="chat-prose prose prose-sm prose-stone min-w-0 flex-1 max-w-none dark:prose-invert">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm, remarkCjkStrong]}
+                            components={CHAT_MD_COMPONENTS}
+                          >
+                            {msg.content}
+                          </ReactMarkdown>
+                        </div>
+                      </div>
+                    )
+                  )}
+
+                  {streamingChat && (
+                    <div className="flex items-start gap-3">
+                      <div className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#D97757]/15 text-[#D97757]">
+                        <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+                      </div>
+                      <div className="chat-prose prose prose-sm prose-stone min-w-0 flex-1 max-w-none dark:prose-invert">
+                        {streamingReply ? (
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm, remarkCjkStrong]}
+                            components={CHAT_MD_COMPONENTS}
+                          >
+                            {streamingReply}
+                          </ReactMarkdown>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-[#8A877F]">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D97757]" />
+                            <span>正在思考回答...</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {chatError && (
+                <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-600 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400">
+                  {chatError}
+                </p>
+              )}
+
+              <div ref={chatBottomRef} />
+            </section>
+          )}
         </div>
       </div>
+
+      {/* Claude-style Bottom-Docked Follow-Up Ask Bar */}
+      {task.status === 'completed' && (
+        <div className="shrink-0 bg-gradient-to-t from-[#FAF9F5] via-[#FAF9F5] to-transparent px-4 pt-2 pb-4 sm:px-8 dark:from-[#212121] dark:via-[#212121]">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              sendChatMessage(chatInput)
+            }}
+            className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-[#E3E1DA] bg-white px-3.5 py-2 shadow-[0_2px_12px_rgba(31,30,28,0.06)] focus-within:border-[#CFCBC1] dark:border-[#3A3A38] dark:bg-[#2A2A29] dark:shadow-[0_4px_20px_rgba(0,0,0,0.3)] dark:focus-within:border-[#4F4F4C]"
+          >
+            <textarea
+              rows={1}
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  sendChatMessage(chatInput)
+                }
+              }}
+              placeholder="针对这个视频继续提问...（Enter 发送，Shift+Enter 换行）"
+              className="max-h-32 min-h-[28px] flex-1 resize-none bg-transparent py-1 text-sm text-[#1F1E1C] placeholder:text-[#9A978F] focus:outline-none dark:text-[#ECEBE4] dark:placeholder:text-[#7F7D75]"
+            />
+            <button
+              type="submit"
+              disabled={streamingChat || !chatInput.trim()}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D97757] text-white transition-colors hover:bg-[#C86646] disabled:cursor-not-allowed disabled:opacity-40"
+              title="发送追问"
+            >
+              {streamingChat ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ArrowUp className="h-4 w-4" />
+              )}
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* Image Lightbox */}
       {lightboxSrc && (
