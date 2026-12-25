@@ -1,0 +1,159 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(161, 161, 170, 0.35) transparent;
+  }
+}
+
+/* Notion/Linear-style clean prose overrides */
+.note-prose {
+  font-size: 0.95rem;
+  line-height: 1.78;
+}
+
+.note-prose p,
+.note-prose li,
+.note-prose blockquote {
+  overflow-wrap: break-word;
+}
+
+.note-prose a {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.note-prose .ts-pill {
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+/* Crisp Notion-like table layout */
+.note-prose .table-wrap {
+  margin: 1.1rem 0;
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(161, 161, 170, 0.28);
+}
+
+.note-prose table {
+  margin: 0;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  table-layout: auto;
+}
+
+.note-prose thead {
+  background: rgba(161, 161, 170, 0.08);
+  border-bottom: 1px solid rgba(161, 161, 170, 0.28);
+}
+
+.note-prose th {
+  padding: 0.6rem 0.85rem;
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+  word-break: keep-all;
+  border-right: 1px solid rgba(161, 161, 170, 0.18);
+}
+
+.note-prose th:last-child,
+.note-prose td:last-child {
+  border-right: none;
+}
+
+.note-prose tbody tr {
+  border-bottom: 1px solid rgba(161, 161, 170, 0.2);
+}
+
+.note-prose tbody tr:last-child {
+  border-bottom: none;
+}
+
+.note-prose td {
+  padding: 0.65rem 0.85rem;
+  vertical-align: top;
+  word-break: normal;
+  overflow-wrap: break-word;
+  border-right: 1px solid rgba(161, 161, 170, 0.16);
+}
+
+.note-prose td:first-child {
+  min-width: 5.5rem;
+}
+
+.chat-prose {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.chat-prose a {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.chat-prose p:first-child {
+  margin-top: 0;
+}
+
+.chat-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.chat-prose code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.chat-prose pre,
+.note-prose pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.note-prose h1,
+.note-prose h2,
+.note-prose h3 {
+  letter-spacing: -0.015em;
+  font-weight: 600;
+}
+
+.note-prose h2 {
+  margin-top: 1.6em;
+  margin-bottom: 0.65em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid rgba(161, 161, 170, 0.22);
+}
+
+.note-prose img {
+  border-radius: 0.625rem;
+  border: 1px solid rgba(161, 161, 170, 0.25);
+  margin: 0.85rem 0;
+  max-height: 440px;
+  object-fit: contain;
+}
+
+.note-prose blockquote {
+  font-style: normal;
+  border-left-width: 3px;
+  border-left-color: rgba(113, 113, 122, 0.4);
+  background: rgba(161, 161, 170, 0.06);
+  padding: 0.45rem 0.9rem;
+  border-radius: 0 0.375rem 0.375rem 0;
+}
